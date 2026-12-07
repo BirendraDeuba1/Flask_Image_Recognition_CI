@@ -1,0 +1,36 @@
+name: Docker image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build the image
+        run: docker build -t hand-sign-digits:latest .
+
+      - name: Run the container
+        run: docker run -d --name app -p 9000:9000 hand-sign-digits:latest
+
+      - name: Smoke test the running container
+        run: |
+          for i in $(seq 1 60); do curl -sf http://localhost:9000/ > /dev/null && break; sleep 2; done
+          echo "GET / -> HTTP $(curl -s -o /dev/null -w '%{http_code}' http://localhost:9000/)"
+          code=$(curl -s -o pred.html -w '%{http_code}' -F "file=@test_images/0/Sign 0 (21).jpeg" http://localhost:9000/prediction)
+          echo "POST /prediction -> HTTP $code"
+          test "$code" = "200"
+
+      - name: Container logs
+        if: always()
+        run: docker logs app
+
+      - name: Image size
+        run: docker images hand-sign-digits
